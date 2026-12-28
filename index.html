@@ -1,0 +1,286 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LearnVault AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b19;color:white;font-family:Arial,sans-serif}
+header{text-align:center;padding:25px;background:#151932}
+h1{color:#aa99ff;margin:0}
+nav{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:15px}
+button{background:linear-gradient(120deg,#7045ed,#287cff);color:white;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;font-size:16px}
+button:hover{filter:brightness(1.2)}
+button:disabled{opacity:.7;cursor:default}
+main{max-width:850px;margin:auto;padding:16px}
+.panel{background:#151a30;border:1px solid #353b60;padding:22px;border-radius:18px;margin-bottom:15px}
+input,textarea,select{width:100%;padding:12px;margin:7px 0 14px;background:#0b1022;color:white;border:1px solid #454d70;border-radius:9px;font-size:16px}
+label{display:block;color:#cbd1ed}
+.hidden{display:none!important}
+.option{display:block;width:100%;text-align:left;background:#252d49;margin:10px 0}
+.good{background:#168452!important}
+.bad{background:#b32d48!important}
+.small{font-size:14px;margin:5px;padding:9px 13px}
+.delete{background:#ad3047}
+.stats{display:flex;gap:12px;flex-wrap:wrap}
+.stat{flex:1;min-width:100px;text-align:center;background:#232947;padding:16px;border-radius:12px}
+.big{font-size:30px;color:#ad9cff;font-weight:bold}
+p{color:#c0c7e4}
+progress{width:100%;height:12px;accent-color:#8965ff}
+</style>
+</head>
+<body>
+<header>
+<h1>🎓 LearnVault AI</h1>
+<p>Learn • Practice • Master</p>
+</header>
+
+<nav>
+<button onclick="show('home')">🏠 Home</button>
+<button onclick="editPage()">➕ Add MCQ</button>
+<button onclick="library()">📚 Library</button>
+<button onclick="setup()">🎯 Start Quiz</button>
+</nav>
+
+<main>
+<section id="home" class="panel">
+<h2>Learning Dashboard</h2>
+<div class="stats">
+<div class="stat"><div id="count" class="big">0</div>Questions</div>
+<div class="stat"><div id="subjects" class="big">0</div>Subjects</div>
+<div class="stat"><div id="best" class="big">0%</div>Best Score</div>
+</div>
+<h2>Welcome to LearnVault!</h2>
+<p>Create your own MCQs and practice with timed quizzes.</p>
+<button onclick="editPage()">Create MCQ</button>
+</section>
+
+<section id="editor" class="panel hidden">
+<h2 id="editTitle">➕ Add MCQ</h2>
+<form id="mcqForm">
+<label>Subject</label>
+<input id="subject" placeholder="Science, Maths, Computer..." required>
+<label>Chapter</label>
+<input id="chapter" placeholder="Chapter name" required>
+<label>Question</label>
+<textarea id="question" rows="3" required></textarea>
+<label>Option A</label>
+<input id="a" required>
+<label>Option B</label>
+<input id="b" required>
+<label>Option C</label>
+<input id="c" required>
+<label>Option D</label>
+<input id="d" required>
+<label>Correct Answer</label>
+<select id="correct">
+<option value="0">A</option>
+<option value="1">B</option>
+<option value="2">C</option>
+<option value="3">D</option>
+</select>
+<button type="submit">💾 Save MCQ</button>
+</form>
+<p id="message"></p>
+</section>
+
+<section id="lib" class="panel hidden">
+<h2>📚 Question Library</h2>
+<input id="search" placeholder="Search questions..." oninput="renderLibrary()">
+<div id="libraryList"></div>
+</section>
+
+<section id="setup" class="panel hidden">
+<h2>🎯 Quiz Settings</h2>
+<label>Subject</label>
+<select id="filter"></select>
+<label>Time limit (minutes)</label>
+<input id="minutes" type="number" min="1" max="180" value="10">
+<button onclick="startQuiz()">Start Quiz</button>
+<p id="setupMsg"></p>
+</section>
+
+<section id="quiz" class="panel hidden">
+<div class="stats">
+<div class="stat" id="position"></div>
+<div class="stat" id="clock"></div>
+</div>
+<progress id="progress" value="0"></progress>
+<h2 id="quizQuestion"></h2>
+<div id="options"></div>
+<button id="next" onclick="nextQuestion()" disabled>Next Question</button>
+</section>
+
+<section id="result" class="panel hidden">
+<h2>🏆 Quiz Result</h2>
+<div id="score" class="big"></div>
+<p id="summary"></p>
+<button onclick="setup()">Try Again</button>
+<button onclick="show('home')">Dashboard</button>
+<div id="review"></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let bank=[];
+try{
+ bank=JSON.parse(localStorage.getItem("learnvault_questions")||"[]");
+ if(!Array.isArray(bank))bank=[];
+}catch(e){bank=[];}
+let best=Number(localStorage.getItem("learnvault_best")||0);
+let editing=-1, quizList=[], index=0, points=0;
+let selected=-1, timer=null, deadline=0, answers=[];
+
+function save(){
+ localStorage.setItem("learnvault_questions",JSON.stringify(bank));
+}
+function dashboard(){
+ $("count").textContent=bank.length;
+ $("subjects").textContent=new Set(bank.map(q=>q.subject.toLowerCase())).size;
+ $("best").textContent=best+"%";
+}
+function show(id){
+ clearInterval(timer);
+ document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
+ $(id).classList.remove("hidden");
+ dashboard();
+}
+function editPage(i=-1){
+ editing=i;
+ $("mcqForm").reset();
+ $("message").textContent="";
+ $("editTitle").textContent=i<0?"➕ Add MCQ":"✏️ Edit MCQ";
+ if(i>=0){
+ const q=bank[i];
+ $("subject").value=q.subject;
+ $("chapter").value=q.chapter;
+ $("question").value=q.question;
+ ["a","b","c","d"].forEach((id,j)=>$(id).value=q.options[j]);
+ $("correct").value=q.correct;
+ }
+ show("editor");
+}
+$("mcqForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const q={
+ subject:$("subject").value.trim(),
+ chapter:$("chapter").value.trim(),
+ question:$("question").value.trim(),
+ options:["a","b","c","d"].map(id=>$(id).value.trim()),
+ correct:Number($("correct").value)
+ };
+ if(!q.subject||!q.chapter||!q.question||q.options.some(x=>!x)){
+ $("message").textContent="Please fill all fields.";return;
+ }
+ if(editing<0)bank.push(q);else bank[editing]=q;
+ save();editing=-1;$("mcqForm").reset();
+ $("editTitle").textContent="➕ Add MCQ";
+ $("message").textContent="✅ Question saved!";
+ dashboard();
+});
+function library(){
+ $("search").value="";
+ show("lib");renderLibrary();
+}
+function renderLibrary(){
+ const term=$("search").value.toLowerCase();
+ const list=$("libraryList");list.replaceChildren();
+ bank.forEach((q,i)=>{
+ if(!(q.question+" "+q.subject+" "+q.chapter).toLowerCase().includes(term))return;
+ const card=document.createElement("div");card.className="panel";
+ const title=document.createElement("h3");title.textContent=q.question;
+ const desc=document.createElement("p");
+ desc.textContent=q.subject+" • "+q.chapter+" | Answer: "+q.options[q.correct];
+ card.append(title,desc);
+ const edit=document.createElement("button");edit.textContent="Edit";edit.className="small";
+ edit.onclick=()=>editPage(i);
+ const del=document.createElement("button");del.textContent="Delete";del.className="small delete";
+ del.onclick=()=>{if(confirm("Delete this question?")){bank.splice(i,1);save();renderLibrary();dashboard();}};
+ card.append(edit,del);list.append(card);
+ });
+ if(!list.children.length)list.textContent="No questions found.";
+}
+function setup(){
+ show("setup");
+ const f=$("filter");f.replaceChildren();
+ f.add(new Option("All Subjects",""));
+ [...new Set(bank.map(q=>q.subject))].forEach(s=>f.add(new Option(s,s)));
+ $("setupMsg").textContent=bank.length?"":"Add some MCQs first.";
+}
+function startQuiz(){
+ quizList=bank.filter(q=>!$("filter").value||q.subject===$("filter").value);
+ if(!quizList.length){$("setupMsg").textContent="Please add questions first.";return;}
+ const mins=Number($("minutes").value);
+ if(!Number.isFinite(mins)||mins<1||mins>180){
+ $("setupMsg").textContent="Enter 1 to 180 minutes.";return;
+ }
+ for(let i=quizList.length-1;i>0;i--){
+ const j=Math.floor(Math.random()*(i+1));
+ [quizList[i],quizList[j]]=[quizList[j],quizList[i]];
+ }
+ index=0;points=0;answers=[];
+ deadline=Date.now()+mins*60000;
+ show("quiz");displayQuestion();updateClock();
+ timer=setInterval(updateClock,250);
+}
+function updateClock(){
+ const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+ $("clock").textContent="⏱️ "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");
+ if(remaining<=0)finish();
+}
+function displayQuestion(){
+ selected=-1;
+ const q=quizList[index];
+ $("position").textContent="Question "+(index+1)+"/"+quizList.length;
+ $("quizQuestion").textContent=q.question;
+ $("progress").max=quizList.length;
+ $("progress").value=index;
+ $("next").disabled=true;
+ $("next").textContent=index===quizList.length-1?"Finish Quiz":"Next Question →";
+ $("options").replaceChildren();
+ q.options.forEach((opt,i)=>{
+ const b=document.createElement("button");
+ b.className="option";b.textContent=String.fromCharCode(65+i)+". "+opt;
+ b.onclick=()=>choose(i);$("options").append(b);
+ });
+}
+function choose(i){
+ if(selected!==-1)return;
+ if(Date.now()>=deadline){finish();return;}
+ selected=i;
+ const q=quizList[index];
+ const buttons=$("options").children;
+ if(i===q.correct)points++;
+ buttons[q.correct].classList.add("good");
+ if(i!==q.correct)buttons[i].classList.add("bad");
+ for(const b of buttons)b.disabled=true;
+ answers[index]=i;
+ $("next").disabled=false;
+ $("progress").value=index+1;
+}
+function nextQuestion(){
+ if(selected===-1)return;
+ index++;
+ if(index>=quizList.length)finish();else displayQuestion();
+}
+function finish(){
+ clearInterval(timer);
+ const percent=Math.round(points/quizList.length*100);
+ if(percent>best){best=percent;localStorage.setItem("learnvault_best",best);}
+ show("result");
+ $("score").textContent=percent+"%";
+ $("summary").textContent="Correct: "+points+" | Wrong or skipped: "+(quizList.length-points)+" | Total: "+quizList.length;
+ $("review").replaceChildren();
+ quizList.forEach((q,i)=>{
+ const p=document.createElement("p");
+ p.textContent=(i+1)+". "+q.question+" — Correct answer: "+q.options[q.correct];
+ $("review").append(p);
+ });
+}
+dashboard();
+</script>
+</body>
+</html>
