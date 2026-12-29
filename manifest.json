@@ -1,0 +1,13 @@
+{
+  "background_color": "#ffffff",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "LearnVault",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "LearnVault",
+  "start_url": "/",
+  "theme_color": "#ffffff",
+  "id": "LearnVault",
+  "description": ": Learning app with quizzes, exams, GK and certificates."
+}
